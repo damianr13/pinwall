@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getDocument } from '../api/documents.ts';
 import type { VersionDocument } from '../api/dto.ts';
+import { watchText } from '../lib/text-at-risk.ts';
 import {
   newDraftKey,
   pruneDrafts,
@@ -105,7 +106,11 @@ export function useDraft(
       if (latest.current()) event.preventDefault();
     };
     window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
+    const unwatch = watchText(() => latest.current() && !now.current.kept);
+    return () => {
+      window.removeEventListener('beforeunload', ask);
+      unwatch();
+    };
   }, []);
 
   const leave = () => {

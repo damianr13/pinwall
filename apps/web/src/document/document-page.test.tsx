@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { HttpResponse, http } from 'msw';
+import { delay, HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { LiveEvent, PublicConfig, SaveDocumentRequest } from '../api/dto.ts';
 import { qk } from '../api/keys.ts';
@@ -533,6 +533,46 @@ describe('when the browser keeps no drafts', () => {
     await change();
     expect(await screen.findByText(t('web.document.draftLost'))).toBeInTheDocument();
   });
+
+  test('Sign out asks first', async () => {
+    let out = 0;
+    server.use(
+      http.post(`${API}/auth/sign-out`, () => {
+        out++;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user, router } = await unkept();
+    await change();
+    const signOut = async () => {
+      await user.click(screen.getByRole('button', { name: reviewer.name }));
+      await user.click(await screen.findByRole('menuitem', { name: t('web.account.signOut') }));
+      return within(
+        await screen.findByRole('alertdialog', { name: t('web.document.leave.title') }),
+      );
+    };
+    await user.click((await signOut()).getByRole('button', { name: t('web.common.cancel') }));
+    expect(out).toBe(0);
+    expect((await source()).value).toContain('Second');
+    await user.click((await signOut()).getByRole('button', { name: t('web.account.signOut') }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/signin'));
+    expect(out).toBe(1);
+  });
+
+  test.each(['a request of the page', 'the check of who is signed in'])(
+    'a session that ends keeps the editor open: %s',
+    async (what) => {
+      const { queryClient, router } = await unkept();
+      await change();
+      const ended = () => apiError(401, 'unauthorized', 'Sign in to continue.');
+      server.use(http.get(`${API}/me`, ended), http.get(`${API}/artifacts/art_1`, ended));
+      const queryKey = what === 'a request of the page' ? qk.artifact('art_1') : qk.me;
+      await act(() => queryClient.invalidateQueries({ queryKey }));
+      await act(() => delay(50));
+      expect(router.state.location.pathname).toBe(EDIT);
+      expect((await source()).value).toContain('Second');
+    },
+  );
 });
 
 test('with a draft kept, a session that ends goes to sign in, and back to the draft', async () => {

@@ -9,16 +9,20 @@ import {
 } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { signInPath } from '../lib/return-to.ts';
+import { textAtRisk } from '../lib/text-at-risk.ts';
 import { type ApiError, api, isApiError } from './client.ts';
 import { Me, PublicConfig } from './dto.ts';
 import { qk } from './keys.ts';
 
-/** The signed-in user, or `null` when there is no session. */
+/**
+ * The signed-in user, or `null` when there is no session. While the page holds text that would be
+ * lost with it, a session that ended is an error instead, so what was read stays, and the page.
+ */
 export async function getMe(): Promise<Me | null> {
   try {
     return await api('/me', { schema: Me, redirectOn401: false });
   } catch (e) {
-    if (isApiError(e, 'unauthorized') && e.status === 401) return null;
+    if (isApiError(e, 'unauthorized') && e.status === 401 && !textAtRisk()) return null;
     throw e;
   }
 }
