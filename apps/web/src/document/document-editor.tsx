@@ -265,7 +265,6 @@ export function DocumentEditor({
           open
           onOpenChange={() => undefined}
           dismissible={false}
-          size="sm"
           // Not the first button, which throws the text away.
           initialFocus={restoreButton}
           title={t('web.document.draft.title')}
