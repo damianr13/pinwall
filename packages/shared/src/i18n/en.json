@@ -861,6 +861,7 @@
   "web.share.roleLoading": "Checking your role in this project",
   "web.share.roleFailed": "Your role in this project could not be read",
   "web.review.rawUnavailable": "Raw page not available",
+  "web.document.edit": "Edit",
   "web.document.pageTitle": "Edit {{name}}",
   "web.document.loading": "Loading the document",
   "web.document.sourceLabel": "Markdown source",

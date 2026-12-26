@@ -7,7 +7,7 @@ import i18n from '../i18n.ts';
 import { FakeEventSource } from '../test/fake-event-source.ts';
 import { fx } from '../test/fixtures.ts';
 import { serveArtifacts } from '../test/library.ts';
-import { renderRoute } from '../test/render.tsx';
+import { renderRoute, setViewport } from '../test/render.tsx';
 import { launchSite, reviewer, serveReview } from '../test/review.ts';
 import { API, apiError, server } from '../test/server.ts';
 
@@ -794,5 +794,55 @@ describe('a document that cannot be opened', () => {
     open({ config: { visibility: 'personal' } });
     expect(await screen.findByRole('alert')).toHaveTextContent(t('web.document.noAccess'));
     expect(state.requests.some((request) => request.includes('/document'))).toBe(false);
+  });
+});
+
+describe('the way in', () => {
+  const link = () => screen.queryByRole('link', { name: t('web.document.edit') });
+  const ready = () => screen.findByRole('heading', { name: 'Pricing' });
+
+  test('Edit on the review page opens the editor', async () => {
+    serveDocument();
+    const { user, router } = open({ path: '/a/art_1' });
+    await ready();
+    await user.click(await screen.findByRole('link', { name: t('web.document.edit') }));
+    expect(router.state.location.pathname).toBe(EDIT);
+    expect(await source()).toBeInTheDocument();
+  });
+
+  test('not on an older version', async () => {
+    serveDocument();
+    open({ path: '/a/art_1/v/2' });
+    await ready();
+    expect(link()).toBeNull();
+  });
+
+  test('not on an HTML artifact', async () => {
+    serveReview();
+    open({ path: '/a/art_1' });
+    await ready();
+    expect(link()).toBeNull();
+  });
+
+  test('not for a viewer', async () => {
+    serveDocument();
+    server.use(
+      http.get(`${API}/projects/prj_2`, () => HttpResponse.json({ ...launchSite, role: 'viewer' })),
+    );
+    open({ path: '/a/art_1', config: { visibility: 'personal' } });
+    await ready();
+    await waitFor(() => expect(screen.getByText(launchSite.name)).toBeInTheDocument());
+    expect(link()).toBeNull();
+  });
+
+  test.each([390, 800])('at %i px wide it is in the menu', async (width) => {
+    setViewport(width);
+    serveDocument();
+    const { user, router } = open({ path: '/a/art_1' });
+    await ready();
+    expect(link()).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('web.review.more') }));
+    await user.click(await screen.findByRole('menuitem', { name: t('web.document.edit') }));
+    expect(router.state.location.pathname).toBe(EDIT);
   });
 });
