@@ -71,8 +71,19 @@ export function useDraft(
     /** The older drafts have made room for this one. */
     pruned?: boolean;
     sent?: number | undefined;
+    /** The draft gone on from, while its text is not in this editor's own: there was no room. */
+    adopted?: StoredDraft | undefined;
   }>({ unsaved: false, kept: true, left: false });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const removeAdopted = () => {
+    const { adopted } = now.current;
+    now.current.adopted = undefined;
+    if (adopted === undefined) return;
+    // Its own editor may be open still, and have written there since.
+    const stored = readDrafts(meId, artifactId).find((draft) => draft.key === adopted.key);
+    if (stored?.text === adopted.text) removeDraft(adopted.key);
+  };
 
   const settle = (): boolean => {
     clearTimeout(timer.current);
@@ -85,6 +96,7 @@ export function useDraft(
       const { sent } = state;
       const draft = { version_id: base.id, number: base.number, at: Date.now(), text, sent };
       state.kept = writeDraft(key, draft);
+      if (state.kept) removeAdopted();
       if (!state.pruned) pruneDrafts(meId, artifactId, key);
       state.pruned = true;
     } else {
@@ -143,13 +155,15 @@ export function useDraft(
     forget: () => {
       leave();
       removeDraft(key);
+      removeAdopted();
     },
-    adopt: ({ key: from, ...draft }) => {
+    adopt: (adopted) => {
       if (now.current.unsaved || now.current.left) return false;
+      const { key: _from, ...draft } = adopted;
       const kept = writeDraft(key, draft);
-      if (kept) removeDraft(from);
       // It takes the place of the draft it was, so no other has to make room.
-      now.current = { unsaved: true, kept, left: false, pruned: true, sent: draft.sent };
+      now.current = { unsaved: true, kept, left: false, pruned: true, sent: draft.sent, adopted };
+      if (kept) removeAdopted();
       setBase({ id: draft.version_id, number: draft.number });
       setDirty(true);
       setSize(byteLength(draft.text));

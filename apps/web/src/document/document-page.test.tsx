@@ -496,6 +496,25 @@ describe('drafts', () => {
     expect((await source()).value).toBe('5\n');
   });
 
+  test('restored while the browser has no room, and saved, it is not offered again', async () => {
+    const state = serveDocument();
+    draft(3, 'Old\n');
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    onTestFinished(() => full.mockRestore());
+    const { user } = open();
+    await user.click(
+      within(await offered()).getByRole('button', { name: t('web.document.draft.restore') }),
+    );
+    await change('Old', 'Newer');
+    expect(kept()).toEqual(['Old\n']);
+    await user.click(save());
+    await screen.findByText(t('web.document.saved', { number: 4 }));
+    expect(state.saves[0]?.content).toBe('Newer\n');
+    expect(kept()).toEqual([]);
+  });
+
   test('only the last five are kept', async () => {
     serveDocument();
     for (let n = 1; n <= 5; n++) draft(3, `${n}\n`, { id: `${n}`, at: n });

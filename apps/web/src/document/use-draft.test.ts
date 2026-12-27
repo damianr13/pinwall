@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { VersionDocument } from '../api/dto.ts';
 import { newDraftKey, readDrafts, writeDraft } from './drafts.ts';
 import { useDraft } from './use-draft.ts';
@@ -39,4 +39,60 @@ test('nor in place of text that was typed, kept yet or not', () => {
   act(() => result.current.leave());
   act(() => expect(result.current.adopt(other)).toBe(false));
   expect(kept()).toEqual(['Typed\n', 'Other\n']);
+});
+
+describe('taken over while the browser has no room', () => {
+  /** An editor that has gone on from `Old` with `text` on screen; `makeRoom` lets it write. */
+  function adoptWhenFull() {
+    const old = left('Old\n', 1);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    onTestFinished(() => full.mockRestore());
+    const screen = { text: 'Old\n' };
+    const { result } = renderHook(() => useDraft('usr_1', 'art_1', file, () => screen.text));
+    act(() => expect(result.current.adopt(old)).toBe(true));
+    expect(result.current.kept).toBe(false);
+    const type = (text: string) => {
+      screen.text = text;
+      act(() => {
+        result.current.changed(false);
+        result.current.settle();
+      });
+    };
+    return { old, result, type, makeRoom: () => full.mockRestore() };
+  }
+
+  test('the old draft stays for as long as it is the only one, then gives way', () => {
+    const { result, type, makeRoom } = adoptWhenFull();
+    type('Newer\n');
+    expect(kept()).toEqual(['Old\n']);
+    makeRoom();
+    type('Newest\n');
+    expect(result.current.kept).toBe(true);
+    expect(kept()).toEqual(['Newest\n']);
+  });
+
+  test('saved or thrown away, it goes too', () => {
+    const { result, type } = adoptWhenFull();
+    type('Newer\n');
+    act(() => result.current.forget());
+    expect(kept()).toEqual([]);
+  });
+
+  test('left without saving, it stays', () => {
+    const { result, type } = adoptWhenFull();
+    type('Newer\n');
+    act(() => result.current.leave());
+    expect(kept()).toEqual(['Old\n']);
+  });
+
+  test('what its own editor, still open, has written there since is not touched', () => {
+    const { old, result, type, makeRoom } = adoptWhenFull();
+    makeRoom();
+    writeDraft(old.key, { ...old, text: 'Of the other tab\n' });
+    type('Newer\n');
+    act(() => result.current.forget());
+    expect(kept()).toEqual(['Of the other tab\n']);
+  });
 });
