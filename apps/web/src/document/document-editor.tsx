@@ -59,7 +59,7 @@ export function DocumentEditor({
   const [pane, setPane] = useState<Pane>({ id: 0, text: file.content });
   const draft = useDraft(meId, artifactId, file, () => editor.current?.read() ?? null);
   const { base, dirty, size } = draft;
-  const { offers, answered: nextOffer } = useOffers(meId, artifactId, file);
+  const { offers, answered: nextOffer, stop: stopOffers } = useOffers(meId, artifactId, file);
   const offer = offers?.[0];
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -173,9 +173,9 @@ export function DocumentEditor({
   };
 
   const restore = (offered: StoredDraft) => {
-    nextOffer();
-    draft.adopt(offered);
-    setPane({ id: pane.id + 1, text: offered.text });
+    // An editor holds one text: the other drafts stay where they are.
+    stopOffers();
+    if (draft.adopt(offered)) setPane({ id: pane.id + 1, text: offered.text });
   };
 
   const by = newer ? versionBy(t, newer, meId) : '';

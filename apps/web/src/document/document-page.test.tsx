@@ -466,6 +466,36 @@ describe('drafts', () => {
     expect(window.localStorage.getItem(`${KEY}a`)).toBeNull();
   });
 
+  test('after one is restored the others wait, untouched, for the next time', async () => {
+    serveDocument();
+    // One more than are kept: a tab that was open all along can have added it.
+    const others = ['1\n', '2\n', '3\n', '4\n', '5\n'];
+    others.forEach((text, at) => {
+      draft(3, text, { id: `${at}`, at });
+    });
+    draft(3, 'Latest\n', { id: 'x', at: 9 });
+    const { user, router } = open();
+    await user.click(
+      within(await offered()).getByRole('button', { name: t('web.document.draft.restore') }),
+    );
+    expect((await source()).value).toBe('Latest\n');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(kept().sort()).toEqual([...others, 'Latest\n']);
+    await change('Latest', 'Changed');
+    await waitFor(() => expect(kept().sort()).toEqual([...others, 'Changed\n']));
+
+    await user.click(save());
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: t('web.document.sourceLabel') })).toBeNull(),
+    );
+    expect(kept().sort()).toEqual(others);
+    act(() => void router.navigate(EDIT));
+    await user.click(
+      within(await offered()).getByRole('button', { name: t('web.document.draft.restore') }),
+    );
+    expect((await source()).value).toBe('5\n');
+  });
+
   test('only the last five are kept', async () => {
     serveDocument();
     for (let n = 1; n <= 5; n++) draft(3, `${n}\n`, { id: `${n}`, at: n });

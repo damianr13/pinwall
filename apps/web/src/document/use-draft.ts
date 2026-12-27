@@ -40,8 +40,11 @@ export interface DraftControls {
   leave(): void;
   /** `leave`, with the text saved or thrown away: its draft goes too. */
   forget(): void;
-  /** Goes on from a draft another editor left, which becomes this one's. */
-  adopt(draft: StoredDraft): void;
+  /**
+   * Goes on from a draft another editor left, which becomes this one's. False, with nothing
+   * changed, when this editor has text of its own, whose draft it would replace.
+   */
+  adopt(draft: StoredDraft): boolean;
 }
 
 /**
@@ -142,12 +145,16 @@ export function useDraft(
       removeDraft(key);
     },
     adopt: ({ key: from, ...draft }) => {
-      now.current = { unsaved: true, kept: writeDraft(key, draft), left: false, sent: draft.sent };
-      if (now.current.kept) removeDraft(from);
+      if (now.current.unsaved || now.current.left) return false;
+      const kept = writeDraft(key, draft);
+      if (kept) removeDraft(from);
+      // It takes the place of the draft it was, so no other has to make room.
+      now.current = { unsaved: true, kept, left: false, pruned: true, sent: draft.sent };
       setBase({ id: draft.version_id, number: draft.number });
       setDirty(true);
       setSize(byteLength(draft.text));
-      setKept(now.current.kept);
+      setKept(kept);
+      return true;
     },
   };
 }
@@ -162,13 +169,14 @@ async function wasSaved(artifactId: string, { sent, text }: StoredDraft): Promis
 
 /**
  * The drafts other editors left of this document, for the person to answer one at a time, the
- * latest first; null while it is still being found out which of them were saved after all.
+ * latest first; null while it is still being found out which of them were saved after all. `stop`
+ * leaves the rest for the next time the document is opened.
  */
 export function useOffers(
   meId: string,
   artifactId: string,
   file: VersionDocument,
-): { offers: StoredDraft[] | null; answered(): void } {
+): { offers: StoredDraft[] | null; answered(): void; stop(): void } {
   const [found] = useState(() =>
     readDrafts(meId, artifactId).filter((draft) => draft.text !== file.content),
   );
@@ -189,5 +197,6 @@ export function useOffers(
     };
   }, [artifactId, found]);
   const answered = useCallback(() => setOffers((left) => left?.slice(1) ?? null), []);
-  return { offers, answered };
+  const stop = useCallback(() => setOffers([]), []);
+  return { offers, answered, stop };
 }

@@ -53,7 +53,11 @@ export function removeDraft(key: string): void {
   writeText(key, null);
 }
 
-/** Takes away the oldest drafts of the document over the most that are kept, but never `own`. */
+/**
+ * Makes room for the new draft `own`: takes away the oldest others over the most that are kept.
+ * Only for an editor whose person has answered every draft it found, and restored none: what goes
+ * was offered to them, and they left it.
+ */
 export function pruneDrafts(meId: string, artifactId: string, own: string): void {
   const others = readDrafts(meId, artifactId).filter((draft) => draft.key !== own);
   for (const { key } of others.slice(MAX_DRAFTS - 1)) removeDraft(key);
