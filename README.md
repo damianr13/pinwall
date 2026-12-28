@@ -252,7 +252,6 @@ else, which is the strongest isolation and the one to choose for a team. See
 | [Configuration](docs/configuration.md) | Every `PINWALL_*` setting with its default |
 | [Backup and restore](docs/backup.md) | Backups, restores, moving from SQLite to PostgreSQL and S3 |
 | [Helm chart](deploy/helm/pinwall/README.md) | Every chart value, secrets, upgrades |
-| [Principles](docs/principles.md) | What Pinwall is for, what it will not trade away, how to propose a feature |
 | [Security](SECURITY.md) | The security model, verifying a release, reporting a vulnerability |
 
 ## FAQ
@@ -325,10 +324,9 @@ disk or S3-compatible storage. It runs as one instance per installation.
 
 ## Contributing
 
-Issues and pull requests are welcome. Before you propose a feature, read the
-[principles](docs/principles.md) it will be measured against. [CONTRIBUTING.md](CONTRIBUTING.md)
-explains how to set up the repository, run the checks and send a change. Please report
-vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes.
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the
+repository, run the checks and send a change. Please report vulnerabilities privately, as
+[SECURITY.md](SECURITY.md) describes.
 
 ## License
 
