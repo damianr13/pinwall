@@ -3,6 +3,12 @@
 Thank you for wanting to change Pinwall. This page is what you need to build it, test it and send
 a change. To report a security problem, do not open an issue: follow [SECURITY.md](SECURITY.md).
 
+## Before you build a feature
+
+Read the [principles](docs/principles.md) and open an issue first. They say what Pinwall is for,
+what to put in the issue, and which changes need a short design before code. Fixes and translations
+can go straight to a pull request.
+
 ## Set up
 
 Pinwall is a TypeScript monorepo that uses pnpm workspaces: the server (`apps/server`, Node.js and
