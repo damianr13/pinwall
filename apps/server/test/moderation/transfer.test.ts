@@ -592,24 +592,27 @@ describe.runIf(dialects.includes('postgres'))('a transfer taking turns on Postgr
     // artifact id alone, the revocation holds the second project and then asks for the first,
     // which the transfer holds while it asks for the second.
     const [low, high] = [fx.ids.P, fx.ids.Q].sort() as [string, string];
-    const inHigh = high === fx.ids.P ? fx.ids.p : fx.ids.q;
     await db
       .updateTable('share_links')
       .set({ revoked_at: T })
-      .where('id', '=', low === fx.ids.P ? fx.ids.pLink : fx.ids.qLink)
+      .where('id', 'in', [fx.ids.pLink, fx.ids.qLink])
       .execute();
-    let inLow = '';
-    for (let tries = 0; inLow <= inHigh; tries++) {
-      if (tries === 20) throw new Error('No new artifact sorted after the other project’s');
-      const target: PublishTarget = { kind: 'new_artifact', projectId: low, name: null, tags: [] };
-      inLow = (await publishFiles(ctx, A.user, { 'index.html': '<p>low</p>' }, target)).artifact.id;
+    // Ids are random, so make both artifacts first, then put each in the project its id calls for.
+    const target: PublishTarget = { kind: 'new_artifact', projectId: low, name: null, tags: [] };
+    const made = [
+      await publishFiles(ctx, A.user, { 'index.html': '<p>one</p>' }, target),
+      await publishFiles(ctx, A.user, { 'index.html': '<p>two</p>' }, target),
+    ];
+    const [inHigh, inLow] = made.map(({ artifact }) => artifact.id).sort() as [string, string];
+    await db.updateTable('artifacts').set({ project_id: high }).where('id', '=', inHigh).execute();
+    for (const artifactId of [inHigh, inLow]) {
+      await createShareLink(ctx.deps, A.user, artifactId, {
+        versionId: null,
+        password: null,
+        expiresAt: null,
+        allowComments: false,
+      });
     }
-    await createShareLink(ctx.deps, A.user, inLow, {
-      versionId: null,
-      password: null,
-      expiresAt: null,
-      allowComments: false,
-    });
 
     // A transaction holds inLow, so the revocation waits there, with whatever it already holds.
     let release = () => {};
