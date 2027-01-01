@@ -122,7 +122,7 @@ describe.each(dialects)('Markdown documents over REST on %s', (dialect) => {
     expect(row).toMatchObject({
       id: result.version_id,
       parent_version_id: v1.id,
-      source: 'web',
+      source: 'edit',
       message: 'Fix a word',
       created_by: member.user.id,
     });

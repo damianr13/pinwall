@@ -147,7 +147,7 @@ export function registerDocumentRoutes(api: OpenAPIHono<AppEnv>): void {
         expectedVersionId,
         prepare: async () => new Map([[file.path, data]]),
       },
-      { actor: authOf(c).user, source: 'web', message: messageOf(body.message) },
+      { actor: authOf(c).user, source: 'edit', message: messageOf(body.message) },
     );
     return c.json(toPublishResult(deps.config, outcome), 201, noStore);
   });

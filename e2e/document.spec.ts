@@ -85,7 +85,7 @@ test('open a document, edit it, save it, and see the new version', async ({ page
     'GET',
     `/api/v1/artifacts/${made.artifact_id}/versions/2`,
   );
-  expect(version.json).toMatchObject({ source: 'web', message: 'More steps' });
+  expect(version.json).toMatchObject({ source: 'edit', message: 'More steps' });
 });
 
 test('a version published meanwhile keeps the text, and is saved over only after asking', async ({
