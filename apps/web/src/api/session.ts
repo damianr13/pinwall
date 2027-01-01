@@ -92,11 +92,18 @@ export function useLeaveSession(
 /**
  * Signs out, forgets everything cached for this user, and opens the sign-in
  * page. With `returnTo`, signing in again goes back there; see
- * `useLeaveSession` for `chooseAccount`.
+ * `useLeaveSession` for `chooseAccount`. `onSignedOut` runs once the server has
+ * ended the session, before the page is left.
  */
 export function useSignOut(
-  o: { returnTo?: string; chooseAccount?: boolean } = {},
+  o: { returnTo?: string; chooseAccount?: boolean; onSignedOut?(): void } = {},
 ): UseMutationResult<void, ApiError, void> {
   const leave = useLeaveSession(o);
-  return useMutation<void, ApiError, void>({ mutationFn: signOut, onSuccess: leave });
+  return useMutation<void, ApiError, void>({
+    mutationFn: signOut,
+    onSuccess: () => {
+      o.onSignedOut?.();
+      return leave();
+    },
+  });
 }

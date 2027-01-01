@@ -1,9 +1,11 @@
-import { type ReactElement, type ReactNode, useCallback, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactElement, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { errorMessage } from '../api/client.ts';
 import { useDocument } from '../api/documents.ts';
 import type { ArtifactSummary } from '../api/dto.ts';
+import { qk } from '../api/keys.ts';
 import { useArtifact } from '../api/library.ts';
 import { useMe, usePublicConfig } from '../api/session.ts';
 import { useArtifactRights, useStandingRead } from '../api/spaces.ts';
@@ -14,6 +16,7 @@ import { usePageTitle } from '../lib/page-title.ts';
 import { LibraryPage, PageError } from '../pages/library-page.tsx';
 import { Button, ErrorState, LoadingRegion, Skeleton } from '../ui/index.ts';
 import { DocumentEditor } from './document-editor.tsx';
+import { watchCleared } from './drafts.ts';
 import { KeptDrafts } from './kept-drafts.tsx';
 import { byteLength } from './text.ts';
 
@@ -26,10 +29,18 @@ export function DocumentPage(): ReactElement {
 /** The loading and the reasons not to edit, around the editor itself. */
 function DocumentScreen({ artifactId }: { artifactId: string }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const me = useMe().data;
+  const meId = me?.id;
   const query = useArtifact(artifactId);
   const artifact = query.data;
   usePageTitle(artifact ? t('web.document.pageTitle', { name: artifact.name }) : null);
+
+  // Signed out in another tab: this one goes to sign in at once, not at its next request.
+  useEffect(() => {
+    if (meId === undefined) return;
+    return watchCleared(meId, () => queryClient.setQueryData(qk.me, null));
+  }, [meId, queryClient]);
 
   // An artifact that goes away while its document is being edited keeps the editor, and the text.
   if (!artifact) {

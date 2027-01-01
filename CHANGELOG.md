@@ -22,7 +22,9 @@ Every release of Pinwall, newest first. See the [release version policy](CONTRIB
   agent shows as the person it is connected for.
 - **Edit a Markdown document in the browser.** **Edit** on the review page opens the newest version
   of a Markdown artifact, and **Save** publishes a new version. A version someone else publishes
-  meanwhile never replaces your text, and unsaved text is kept in the browser. See
+  meanwhile never replaces your text, and unsaved text is kept in the browser until you save it,
+  discard it or sign out. The version list says "edited by", and the API gives such a version the new
+  `source` `edit`. See
   [Editing Markdown in the browser](docs/authoring.md#editing-markdown-in-the-browser).
 - **Edit a Markdown document over the REST API.** `GET /api/v1/artifacts/{id}/versions/{n}/document`
   returns a Markdown file as text, and `POST /api/v1/artifacts/{id}/document` saves it as a new

@@ -10,6 +10,7 @@ import { serveArtifacts } from '../test/library.ts';
 import { renderRoute, setViewport } from '../test/render.tsx';
 import { launchSite, reviewer, serveReview } from '../test/review.ts';
 import { API, apiError, server } from '../test/server.ts';
+import { clearDrafts } from './drafts.ts';
 
 const t = (key: string, o: Record<string, unknown> = {}) => i18n.t(key, o);
 
@@ -565,6 +566,101 @@ describe('drafts', () => {
   });
 });
 
+/** Serves signing out; the mock is called for each request, and may answer it. */
+function serveSignOut() {
+  const out = vi.fn<() => Response | undefined>();
+  server.use(
+    http.post(`${API}/auth/sign-out`, () => out() ?? new HttpResponse(null, { status: 204 })),
+  );
+  return out;
+}
+/** Chooses Sign out in the account menu, and returns the question it asks. */
+async function pressSignOut(user: ReturnType<typeof open>['user']) {
+  await user.click(screen.getByRole('button', { name: reviewer.name }));
+  await user.click(await screen.findByRole('menuitem', { name: t('web.account.signOut') }));
+  return within(
+    await screen.findByRole('alertdialog', { name: t('web.account.signOutUnsaved.title') }),
+  );
+}
+
+describe('signing out', () => {
+  const confirm = async (user: ReturnType<typeof open>['user']) =>
+    user.click((await pressSignOut(user)).getByRole('button', { name: t('web.account.signOut') }));
+
+  test('says there are drafts, and deletes every one of this person once confirmed', async () => {
+    const out = serveSignOut();
+    serveDocument();
+    window.localStorage.setItem(
+      'pinwall:document-draft:usr_1:art_2:x',
+      JSON.stringify({ version_id: 'ver_9', number: 1, at: 1, text: 'Of another document' }),
+    );
+    window.localStorage.setItem(
+      `${KEY.replace('usr_1', 'usr_2')}x`,
+      JSON.stringify({ version_id: 'ver_3', number: 3, at: 1, text: 'Not mine' }),
+    );
+    const { user, router } = open();
+    await change();
+    await user.click(
+      (await pressSignOut(user)).getByRole('button', { name: t('web.common.cancel') }),
+    );
+    expect(out).not.toHaveBeenCalled();
+    expect(kept()).toEqual([TEXT.replace('First', 'Second')]);
+
+    await confirm(user);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/signin'));
+    await act(() => delay(50));
+    expect(router.state.location.search).toBe('');
+    expect(Object.keys(window.localStorage).filter((key) => key.includes(':usr_1'))).toEqual([]);
+    expect(kept('usr_2')).toEqual(['Not mine']);
+  });
+
+  test('asks away from the editor, too', async () => {
+    const out = serveSignOut();
+    serveDocument();
+    serveArtifacts(() => HttpResponse.json(fx.page([])));
+    draft(3, 'Kept\n');
+    const { user, router } = open({ path: '/projects/prj_2' });
+    await screen.findByRole('button', { name: reviewer.name });
+    await confirm(user);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/signin'));
+    expect(out).toHaveBeenCalledOnce();
+    expect(kept()).toEqual([]);
+  });
+
+  test('that fails deletes nothing', async () => {
+    serveSignOut().mockReturnValue(apiError(503, 'unavailable', 'Down.'));
+    serveDocument();
+    const { user, router } = open();
+    await change();
+    await confirm(user);
+    expect(await screen.findByText('Down.')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(EDIT);
+    expect(kept()).toEqual([TEXT.replace('First', 'Second')]);
+    await change('Second', 'Third');
+    await waitFor(() => expect(kept()).toEqual([TEXT.replace('First', 'Third')]));
+  });
+
+  test('without drafts does not ask', async () => {
+    serveSignOut();
+    serveDocument();
+    const { user, router } = open();
+    await source();
+    await user.click(screen.getByRole('button', { name: reviewer.name }));
+    await user.click(await screen.findByRole('menuitem', { name: t('web.account.signOut') }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/signin'));
+  });
+
+  test('in another tab closes this editor, and its text is not kept', async () => {
+    serveDocument();
+    const { router } = open();
+    await change();
+    await waitFor(() => expect(kept()).toHaveLength(1));
+    act(() => clearDrafts('usr_1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/signin'));
+    expect(kept()).toEqual([]);
+  });
+});
+
 describe('when the browser keeps no drafts', () => {
   async function unkept() {
     const state = serveDocument();
@@ -584,28 +680,19 @@ describe('when the browser keeps no drafts', () => {
   });
 
   test('Sign out asks first', async () => {
-    let out = 0;
-    server.use(
-      http.post(`${API}/auth/sign-out`, () => {
-        out++;
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
+    const out = serveSignOut();
     const { user, router } = await unkept();
     await change();
-    const signOut = async () => {
-      await user.click(screen.getByRole('button', { name: reviewer.name }));
-      await user.click(await screen.findByRole('menuitem', { name: t('web.account.signOut') }));
-      return within(
-        await screen.findByRole('alertdialog', { name: t('web.document.leave.title') }),
-      );
-    };
-    await user.click((await signOut()).getByRole('button', { name: t('web.common.cancel') }));
-    expect(out).toBe(0);
+    await user.click(
+      (await pressSignOut(user)).getByRole('button', { name: t('web.common.cancel') }),
+    );
+    expect(out).not.toHaveBeenCalled();
     expect((await source()).value).toContain('Second');
-    await user.click((await signOut()).getByRole('button', { name: t('web.account.signOut') }));
+    await user.click(
+      (await pressSignOut(user)).getByRole('button', { name: t('web.account.signOut') }),
+    );
     await waitFor(() => expect(router.state.location.pathname).toBe('/signin'));
-    expect(out).toBe(1);
+    expect(out).toHaveBeenCalledOnce();
   });
 
   test.each(['a request of the page', 'the check of who is signed in'])(

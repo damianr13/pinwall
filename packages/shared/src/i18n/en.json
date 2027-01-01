@@ -222,6 +222,8 @@
   "web.account.connect": "Connect an agent",
   "web.account.admin": "Admin",
   "web.account.signOut": "Sign out",
+  "web.account.signOutUnsaved.title": "Sign out and delete your unsaved changes?",
+  "web.account.signOutUnsaved.body": "You have changes to documents that are not published. They are only in this browser, and signing out deletes them. To keep them, cancel and save them first.",
   "web.auth.or": "or",
   "web.signin.pageTitle": "Sign in",
   "web.signin.title": "Sign in to Pinwall",

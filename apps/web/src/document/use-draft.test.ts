@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { VersionDocument } from '../api/dto.ts';
-import { newDraftKey, readDrafts, writeDraft } from './drafts.ts';
+import { clearDrafts, newDraftKey, readDrafts, removeDraft, writeDraft } from './drafts.ts';
 import { useDraft } from './use-draft.ts';
 
 const file: VersionDocument = {
@@ -94,5 +94,54 @@ describe('taken over while the browser has no room', () => {
     type('Newer\n');
     act(() => result.current.forget());
     expect(kept()).toEqual(['Of the other tab\n']);
+  });
+});
+
+describe('while another tab has the document open too', () => {
+  /** An editor with `Typed` on screen, kept as a draft. */
+  function typed() {
+    const { result, unmount } = renderHook(() => useDraft('usr_1', 'art_1', file, () => 'Typed\n'));
+    act(() => {
+      result.current.changed(false);
+      result.current.settle();
+    });
+    const key = readDrafts('usr_1', 'art_1')[0]?.key ?? '';
+    /** The other tab removes this editor's draft, which the browser tells this one. */
+    const removedElsewhere = () => {
+      removeDraft(key);
+      act(() => void window.dispatchEvent(new StorageEvent('storage', { key, newValue: null })));
+    };
+    return { result, unmount, removedElsewhere };
+  }
+
+  test('a draft the other tab takes over or throws away is stored again', () => {
+    const { removedElsewhere } = typed();
+    removedElsewhere();
+    expect(kept()).toEqual(['Typed\n']);
+    removedElsewhere();
+    expect(kept()).toEqual(['Typed\n']);
+  });
+
+  test('but not once its text was saved or thrown away here', () => {
+    const { result, removedElsewhere } = typed();
+    act(() => result.current.forget());
+    removedElsewhere();
+    expect(kept()).toEqual([]);
+  });
+
+  test('nor after the person signed out, whatever the editor does then', () => {
+    const { result, unmount, removedElsewhere } = typed();
+    act(() => clearDrafts('usr_1'));
+    removedElsewhere();
+    act(() => result.current.changed(false));
+    expect(result.current.settle()).toBe(false);
+    unmount();
+    expect(kept()).toEqual([]);
+  });
+
+  test('another person signing out changes nothing', () => {
+    typed();
+    act(() => clearDrafts('usr_2'));
+    expect(kept()).toEqual(['Typed\n']);
   });
 });

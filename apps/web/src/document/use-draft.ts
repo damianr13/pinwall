@@ -8,6 +8,8 @@ import {
   readDrafts,
   removeDraft,
   type StoredDraft,
+  watchCleared,
+  watchRemoved,
   writeDraft,
 } from './drafts.ts';
 import { byteLength } from './text.ts';
@@ -50,7 +52,8 @@ export interface DraftControls {
 /**
  * The draft of one editor: whether its text differs from the version it opened, and a copy of
  * the text in this browser for as long as it does. `read` gives the text on screen, or null while
- * there is none. An editor writes and removes its own draft only: another tab may hold the others.
+ * there is none. An editor writes its own draft only, and stores it again when another tab, which
+ * was offered it, takes it over or throws it away. Once the person signs out, it keeps nothing.
  */
 export function useDraft(
   meId: string,
@@ -133,6 +136,24 @@ export function useDraft(
     now.current.left = true;
   };
 
+  const forget = () => {
+    leave();
+    removeDraft(key);
+    removeAdopted();
+  };
+  const latestForget = useRef(forget);
+  useLayoutEffect(() => {
+    latestForget.current = forget;
+  });
+  useEffect(() => {
+    const unwatchRemoved = watchRemoved(key, () => void latest.current());
+    const unwatchCleared = watchCleared(meId, () => latestForget.current());
+    return () => {
+      unwatchRemoved();
+      unwatchCleared();
+    };
+  }, [key, meId]);
+
   return {
     base,
     dirty,
@@ -152,11 +173,7 @@ export function useDraft(
       latest.current();
     },
     leave,
-    forget: () => {
-      leave();
-      removeDraft(key);
-      removeAdopted();
-    },
+    forget,
     adopt: (adopted) => {
       if (now.current.unsaved || now.current.left) return false;
       const { key: _from, ...draft } = adopted;

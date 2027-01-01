@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { errorMessage } from '../../api/client.ts';
 import { useMe, useSignOut } from '../../api/session.ts';
+import { clearDrafts, hasDrafts } from '../../document/drafts.ts';
 import { textAtRisk } from '../../lib/text-at-risk.ts';
 import {
   Avatar,
@@ -25,7 +26,11 @@ import {
 export function AccountMenu({ compact }: { compact: boolean }) {
   const { t } = useTranslation();
   const { data: me } = useMe();
-  const signOut = useSignOut();
+  const signOut = useSignOut({
+    onSignedOut: () => {
+      if (me) clearDrafts(me.id);
+    },
+  });
   const [asking, setAsking] = useState(false);
   if (!me) return null;
   const leave = () =>
@@ -85,7 +90,8 @@ export function AccountMenu({ compact }: { compact: boolean }) {
           <MenuItem
             icon={<LogOut />}
             disabled={signOut.isPending}
-            onSelect={() => (textAtRisk() ? setAsking(true) : leave())}
+            // `textAtRisk` first: it has an open editor keep its latest text, as a draft if it can.
+            onSelect={() => (textAtRisk() || hasDrafts(me.id) ? setAsking(true) : leave())}
           >
             {t('web.account.signOut')}
           </MenuItem>
@@ -94,8 +100,8 @@ export function AccountMenu({ compact }: { compact: boolean }) {
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={t('web.document.leave.title')}
-        body={t('web.document.leave.bodyLost')}
+        title={t('web.account.signOutUnsaved.title')}
+        body={t('web.account.signOutUnsaved.body')}
         confirmLabel={t('web.account.signOut')}
         tone="danger"
         onConfirm={leave}

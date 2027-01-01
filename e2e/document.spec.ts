@@ -113,3 +113,46 @@ test('a version published meanwhile keeps the text, and is saved over only after
   await expect(page.getByText('Saved as v3')).toBeVisible();
   expect(await documentOf(made.artifact_id, 3)).toBe('Mine and more\n');
 });
+
+/** The texts of the drafts this browser keeps. */
+const drafts = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('pinwall:document-draft'))
+      .map((key) => JSON.parse(localStorage.getItem(key) ?? '').text as string),
+  );
+
+// Last: it ends the session the other walks use.
+test('two tabs: each keeps its draft, and signing out in one deletes both', async ({
+  page,
+  context,
+}) => {
+  const made = await publishSite(api, { [FILE]: 'Plan\n' }, { name: 'Two tabs' });
+  await page.goto(`/a/${made.artifact_id}/edit`);
+  await text(page).fill('Of the first tab\n');
+  await expect.poll(() => drafts(page)).toEqual(['Of the first tab\n']);
+
+  const second = await context.newPage();
+  await second.goto(`/a/${made.artifact_id}/edit`);
+  await second.getByRole('button', { name: 'Restore my changes' }).click();
+  await expect(text(second)).toHaveValue('Of the first tab\n');
+  // The first tab stores its text again, so discarding here leaves it a copy.
+  await expect.poll(() => drafts(second)).toHaveLength(2);
+  await second.getByRole('button', { name: 'Cancel' }).click();
+  await second.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(second).toHaveURL(new RegExp(`/a/${made.artifact_id}$`));
+  expect(await drafts(second)).toEqual(['Of the first tab\n']);
+
+  await second.goto('/');
+  await second.getByRole('button', { name: 'Ada' }).click();
+  await second.getByRole('menuitem', { name: 'Sign out' }).click();
+  const ask = second.getByRole('alertdialog', {
+    name: 'Sign out and delete your unsaved changes?',
+  });
+  await expect(ask).toBeVisible();
+  expect(await violations(second)).toEqual([]);
+  await ask.getByRole('button', { name: 'Sign out' }).click();
+  await expect(second).toHaveURL(/\/signin/);
+  await expect(page).toHaveURL(/\/signin/);
+  expect(await drafts(page)).toEqual([]);
+});
